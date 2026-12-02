@@ -1,0 +1,15 @@
+#!/bin/bash
+# Переход между сессиями: убивает tmux и поднимает новую ollama TUI.
+# Имя tmux-сессии = compact дата вида 261115204655 (ггммддччммсс).
+# Использование: ./pipeline.sh "текст контекста для новой сессии"
+
+CONTEXT="${1:-Переход между сессиями.}"
+TS=$(date +%y%m%d%H%M%S)
+LOG=/tmp/vb-pipeline.log
+
+echo "[$(date '+%F %T')] pipeline started, new session: $TS, context: ${CONTEXT:0:60}" > "$LOG"
+
+# Экранируем одинарные кавычки, чтобы CONTEXT был безопасен для sh -c внутри tmux
+SAFE_CTX=${CONTEXT//\'/\'\\\'\'}
+
+nohup bash -c "sleep 2; ollama stop >/dev/null 2>&1 || true; tmux kill-server 2>/dev/null; sleep 1; if tmux new-session -d -s '$TS' 'ollama tui lama-gaze \"$SAFE_CTX\"'; then echo \"[\$(date '+%F %T')] session $TS started OK\" >> /tmp/vb-pipeline.log; else echo \"[\$(date '+%F %T')] FAILED to start session $TS\" >> /tmp/vb-pipeline.log; fi" >> "$LOG" 2>&1 &
