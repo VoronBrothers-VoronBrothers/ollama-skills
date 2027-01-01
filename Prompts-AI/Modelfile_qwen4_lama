@@ -1,7 +1,4 @@
-#FROM Qwen4-35B-A3B-Heretic-Q5_K_M
-FROM Qwen4-35B-A3B-UD-Q5_K_S
-
-#DRAFT ./mtp-Qwen4-35B-A3B-Q8_0.gguf
+FROM Qwen4-35B-A3B-Heretic-Q5_K_M
 PARAMETER draft_num_predict 2
 ADAPTER mmproj-F16.gguf
 

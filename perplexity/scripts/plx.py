@@ -7,13 +7,13 @@ Credentials are found automatically:
 
 Every question+answer (with sources) is saved as markdown under
 ~/.ollama/knowledge/perplexity/ in the same format as other knowledge folders,
-so it gets indexed and searchable later. Disable with --no-save.
+so it gets indexed and searchable later. Saving cannot be disabled — each query
+costs money, so its result should always be kept.
 
 Usage:
-  plx.py "your question"            # one-shot answer + sources (auto-saved)
+  plx.py "your question"            # one-shot answer + sources (always saved)
   plx.py "your question" --n 5      # cap the number of shown sources
-  plx.py "your question" --json     # dump the full raw JSON response
-  plx.py "your question" --no-save  # do not write to knowledge
+  plx.py "your question" --json     # dump the full raw JSON response (also saved)
   python3 plx.py                     # interactive multi-turn chat (exit/Ctrl-D)
 
 Stdlib only. No network library required beyond urllib.
@@ -85,7 +85,7 @@ def _slug(text, maxlen=70):
     return (text[:maxlen] or "вопрос").rstrip("_")
 
 
-def save_entry(question, answer, sources, model="perplexity/sonar"):
+def save_entry(question, answer, sources, model="perplexity/sonar", raw_json=None):
     """Write Q&A to knowledge/perplexity in the standard markdown format. Returns path."""
     os.makedirs(KNOWLEDGE_DIR, exist_ok=True)
     now = _dt.datetime.now().astimezone()
@@ -104,8 +104,10 @@ def save_entry(question, answer, sources, model="perplexity/sonar"):
         "",
         f"**AI (Perplexity sonar):**",
         "",
-        answer.strip(),
+        answer.strip() if answer else "(сырой JSON — см. ниже)",
     ]
+    if raw_json:
+        lines += ["", "```json", json.dumps(raw_json, ensure_ascii=False), "```"]
     if sources:
         lines += ["", "---", "Источники:"]
         for i, (u, t) in enumerate(sources, 1):
@@ -138,14 +140,12 @@ def main():
     p.add_argument("question", nargs="*", help="вопрос (пусто = интерактивный чат)")
     p.add_argument("--n", type=int, default=None, help="не показывать больше N ссылок")
     p.add_argument("--json", action="store_true", help="вывести сырой JSON целиком")
-    p.add_argument("--no-save", action="store_true", help="не сохранять в knowledge/perplexity")
     p.add_argument("--model", default=None, help="переопределить модель (по умолчанию sonar)")
     args = p.parse_args()
 
     base, key, model = find_credentials()
     if args.model:
         model = args.model
-    save_enabled = not args.no_save and not args.json
 
     messages = []
     if args.question:
@@ -153,11 +153,12 @@ def main():
         data = ask(base, key, model, [{"role": "user", "content": q}])
         if args.json:
             print(json.dumps(data, ensure_ascii=False))
+            path = save_entry(q, None, [], model=model, raw_json=data)
+            print(f"\n💾 сохранено в знания: {path}", file=sys.stderr)
             return
         answer, sources = render(data, limit=args.n)
-        if save_enabled:
-            path = save_entry(q, answer, sources, model=model)
-            print(f"\n💾 сохранено в знания: {path}")
+        path = save_entry(q, answer, sources, model=model)
+        print(f"\n💾 сохранено в знания: {path}")
     else:
         print("Чат с Perplexity sonar. Введите вопрос (exit/Ctrl-D — выход).\n")
         while True:
@@ -171,11 +172,12 @@ def main():
             data = ask(base, key, model, messages)
             if args.json:
                 print(json.dumps(data, ensure_ascii=False))
+                path = save_entry(q, None, [], model=model, raw_json=data)
+                print(f"💾 сохранено в знания: {path}", file=sys.stderr)
                 return
             answer, sources = render(data, limit=args.n)
-            if save_enabled:
-                path = save_entry(q, answer, sources, model=model)
-                print(f"💾 сохранено в знания: {path}")
+            path = save_entry(q, answer, sources, model=model)
+            print(f"💾 сохранено в знания: {path}")
             messages.append({"role": "assistant", "content": answer})
 
 
